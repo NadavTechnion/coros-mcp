@@ -1,5 +1,5 @@
 import axios, { AxiosInstance } from 'axios';
-import { createHash } from 'crypto';
+import { createHash, createCipheriv } from 'crypto';
 import { z } from 'zod';
 
 // Response schemas based on coros-api reference
@@ -372,5 +372,117 @@ export class CorosClient {
         }
 
         return response.data.data;
+    }
+
+    /**
+     * Get nightly sleep data (stages + sleep HR) for a date range.
+     *
+     * Sleep lives on the COROS *mobile* API (api.coros.com / apieu.coros.com),
+     * a different host from the Training Hub web API, with its own login that
+     * requires AES-encrypted credentials. Encryption scheme (XOR with a random
+     * appKey, AES-128-CBC with a fixed IV) was reverse-engineered from the
+     * COROS Android app by the cygnusb/coros-mcp project — credit to them.
+     */
+    async getSleepData(params: { from: Date; to: Date }): Promise<any> {
+        const token = await this.mobileLogin();
+        const mobileBase = this.mobileBaseUrl();
+
+        const fmt = (d: Date) =>
+            d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+
+        const response = await axios.post(
+            `${mobileBase}/coros/data/statistic/daily`,
+            {
+                allDeviceSleep: 1,
+                dataType: [5],
+                dataVersion: 0,
+                startTime: fmt(params.from),
+                endTime: fmt(params.to),
+                statisticType: 1,
+            },
+            {
+                params: { accessToken: token },
+                headers: {
+                    'Content-Type': 'application/json',
+                    accesstoken: token,
+                },
+            }
+        );
+
+        if (response.data.result !== '0000') {
+            throw new Error(`Get sleep data failed: ${response.data.message || response.data.result}`);
+        }
+
+        return response.data.data;
+    }
+
+    private mobileBaseUrl(): string {
+        if (this.config.apiUrl.includes('teameuapi')) return 'https://apieu.coros.com';
+        if (this.config.apiUrl.includes('teamcnapi')) return 'https://apicn.coros.com';
+        return 'https://api.coros.com';
+    }
+
+    private mobileAccessToken?: string;
+
+    private async mobileLogin(): Promise<string> {
+        if (this.mobileAccessToken) return this.mobileAccessToken;
+
+        const appKey = String(
+            Math.floor(1e15 + Math.random() * 9e15)
+        );
+        const md5 = (s: string) => createHash('md5').update(s).digest('hex');
+
+        const encrypt = (plaintext: string): string => {
+            const IV = Buffer.from('weloop3_2015_03#', 'ascii');
+            const key = Buffer.from(appKey, 'ascii');
+            const data = Buffer.from(plaintext, 'utf8');
+            const xored = Buffer.from(data.map((b, i) => b ^ key[i % key.length]));
+            const padLen = 16 - (xored.length % 16);
+            const padded = Buffer.concat([xored, Buffer.alloc(padLen, padLen)]);
+            const cipher = createCipheriv('aes-128-cbc', key, IV);
+            cipher.setAutoPadding(false);
+            return Buffer.concat([cipher.update(padded), cipher.final()]).toString('base64');
+        };
+
+        const response = await axios.post(
+            `${this.mobileBaseUrl()}/coros/user/login`,
+            {
+                account: encrypt(this.config.email) + '\n',
+                accountType: 2,
+                appKey,
+                clientType: 1,
+                hasHrCalibrated: 0,
+                kbValidity: 0,
+                pwd: encrypt(md5(this.config.password)) + '\n',
+                region: '310|Europe/Berlin|US',
+                skipValidation: false,
+            },
+            {
+                headers: {
+                    'content-type': 'application/json',
+                    'user-agent': 'okhttp/4.12.0',
+                    'request-time': String(Date.now()),
+                    yfheader: JSON.stringify({
+                        appVersion: 1125917087236096,
+                        clientType: 1,
+                        language: 'en-US',
+                        mobileName: 'sdk_gphone64_arm64,google,Google',
+                        releaseType: 1,
+                        systemVersion: '13',
+                        timezone: 4,
+                        versionCode: '404080400',
+                    }),
+                },
+            }
+        );
+
+        if (response.data.result !== '0000') {
+            throw new Error(`Mobile login failed: ${response.data.message || response.data.result}`);
+        }
+
+        const token = response.data.data?.accessToken;
+        if (!token) throw new Error('No accessToken in mobile login response');
+        this.mobileAccessToken = token;
+        return token;
     }
 }

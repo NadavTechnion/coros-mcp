@@ -126,6 +126,24 @@ const tools: Tool[] = [
         },
     },
     {
+        name: 'get_sleep_data',
+        description:
+            'Get nightly sleep data (total/deep/light/REM/awake minutes and sleep heart rate) for a date range. Uses the COROS mobile API.',
+        inputSchema: {
+            type: 'object',
+            properties: {
+                fromDate: {
+                    type: 'string',
+                    description: 'Start date in ISO format (optional, default: 30 days ago)',
+                },
+                toDate: {
+                    type: 'string',
+                    description: 'End date in ISO format (optional, default: today)',
+                },
+            },
+        },
+    },
+    {
         name: 'get_training_calendar',
         description:
             'Get training schedule and calendar for a date range',
@@ -289,6 +307,27 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
                         {
                             type: 'text',
                             text: JSON.stringify(profile, null, 2),
+                        },
+                    ],
+                };
+            }
+
+            case 'get_sleep_data': {
+                const { fromDate, toDate } = (args || {}) as {
+                    fromDate?: string;
+                    toDate?: string;
+                };
+                const to = toDate ? new Date(toDate) : new Date();
+                const from = fromDate
+                    ? new Date(fromDate)
+                    : new Date(to.getTime() - 30 * 24 * 60 * 60 * 1000);
+                const sleep = await getCorosClient().getSleepData({ from, to });
+
+                return {
+                    content: [
+                        {
+                            type: 'text',
+                            text: JSON.stringify(sleep, null, 2),
                         },
                     ],
                 };
