@@ -62,6 +62,7 @@ export interface Activity {
 export class CorosClient {
     private axiosInstance: AxiosInstance;
     private accessToken?: string;
+    private userId?: string;
     private config: CorosConfig;
 
     constructor(config: CorosConfig) {
@@ -95,6 +96,9 @@ export class CorosClient {
         }
 
         this.accessToken = parsed.data.accessToken;
+        // userId is present in the raw login response but stripped by the LoginData schema;
+        // /analyse/query (EvoLab) requires it as a query param.
+        this.userId = (response.data as any)?.data?.userId;
     }
 
     /**
@@ -245,15 +249,13 @@ export class CorosClient {
     async getAnalyseData(): Promise<any> {
         this.ensureAuthenticated();
 
-        const response = await this.axiosInstance.post(
-            '/analyse/query',
-            {},
-            {
-                headers: {
-                    accessToken: this.accessToken!,
-                },
-            }
-        );
+        const url = new URL('/analyse/query', this.config.apiUrl);
+        url.searchParams.append('userId', this.userId!);
+        const response = await this.axiosInstance.get(url.pathname + url.search, {
+            headers: {
+                accessToken: this.accessToken!,
+            },
+        });
 
         if (response.data.result !== '0000') {
             throw new Error(`Get analyse data failed: ${response.data.message}`);
