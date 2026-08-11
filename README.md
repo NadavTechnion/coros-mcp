@@ -71,8 +71,8 @@ Special thanks to these projects for paving the way! 🙏
 
 ```bash
 # Clone the repository
-git clone https://github.com/yourusername/coros-mcp-server.git
-cd coros-mcp-server
+git clone https://github.com/nadavtechnion/coros-mcp.git
+cd coros-mcp
 
 # Install dependencies
 npm install
@@ -563,8 +563,8 @@ Contributions are welcome! Please:
 
 ## 📞 Support
 
-- **Issues**: [GitHub Issues](https://github.com/yourusername/coros-mcp-server/issues)
-- **Discussions**: [GitHub Discussions](https://github.com/yourusername/coros-mcp-server/discussions)
+- **Issues**: [GitHub Issues](https://github.com/nadavtechnion/coros-mcp/issues)
+- **Discussions**: [GitHub Discussions](https://github.com/nadavtechnion/coros-mcp/discussions)
 
 ## 🗺️ Roadmap
 
